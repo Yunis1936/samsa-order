@@ -1,104 +1,58 @@
-# vinext-starter
+# insta-samsa
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Сайт заказа самсы. Код хранится в приватном [репозитории GitHub](https://github.com/Yunis1936/samsa-order), сайт опубликован в [ChatGPT Sites](https://samsa-u-doma-order.ymamedov.chatgpt.site/).
 
-## Prerequisites
+## Первый запуск
 
-- Node.js `>=22.13.0`
+Прими приглашение в GitHub, склонируй репозиторий и открой его корень в Codex. Codex читает [AGENTS.md](AGENTS.md) при старте. Можно начать с запроса "Подними проект и проверь локальный заказ".
 
-## Quick Start
+Нужны Git, Node.js 22.13+ и npm. Для Windows используй WSL2, так как npm-скрипты задают переменные окружения в синтаксисе POSIX.
 
 ```bash
-npm install
-npm run dev
-npm run build
+git clone https://github.com/Yunis1936/samsa-order.git
+cd samsa-order
+npm ci
+npm test
 ```
 
-This starter does not use `wrangler.jsonc`.
+Если Git еще не авторизован для приватного репозитория, войди через `gh auth login --hostname github.com --web` и склонируй через `gh repo clone Yunis1936/samsa-order`. `npm test` собирает сайт и проверяет рендер и контракт формы.
 
-## Заказы
+## Локальный заказ
 
-Заказы с сайта передаются через Google Apps Script в [таблицу заказов](https://docs.google.com/spreadsheets/d/1T5HLdoSol5iFLEJcw2qx_5R6CzV8y2qwVyqz8k4oa08/edit?gid=1488496470#gid=1488496470).
+Для первого прогона используй чистый клон без других файлов `.env*` и `.dev.vars*`. Такие файлы могут перекрыть настройки заглушки. Для проверки правок в уже настроенном проекте используй изолированную копию с этими правками и локальными настройками.
 
-Адрес webhook и его секрет хранятся только в переменных окружения `GOOGLE_ORDERS_WEBHOOK_URL` и `GOOGLE_ORDERS_WEBHOOK_SECRET`; не добавляйте их в репозиторий.
+В первом терминале из корня проекта запусти заглушку:
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+node examples/local-orders/mock-orders.mjs
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+Во втором терминале подготовь настройки и запусти сайт:
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+```bash
+(test -e .env.local || cp -n examples/local-orders/local.env.example .env.local) &&
+  cmp .env.local examples/local-orders/local.env.example &&
+  git check-ignore .env.local &&
+  (
+    unset GOOGLE_ORDERS_WEBHOOK_URL GOOGLE_ORDERS_WEBHOOK_SECRET
+    unset CLOUDFLARE_ENV CLOUDFLARE_INCLUDE_PROCESS_ENV CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV
+    npm run dev -- --port 4173
+  )
+```
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+Команда сохраняет существующий `.env.local` и запускает сайт только при его совпадении с примером. После правок локальных переменных перезапусти dev-сервер.
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+1. Открой [http://localhost:4173/](http://localhost:4173/), добавь одну самсу в корзину.
+2. Укажи имя "ТЕСТ" и фамилию "Локальный", отправь заказ. Страница должна показать подтверждение, очистить корзину и поля.
+3. Проверь терминал заглушки и выполни `curl -fsS http://127.0.0.1:8788/health`. После одного заказа на только что запущенной заглушке ожидается `{"receivedOrders":1}`.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+Заглушка слушает только `127.0.0.1` и хранит счетчик в памяти. Без локальных переменных страница откроется, а отправка вернет HTTP 503. Если локальный запуск в песочнице падает с `EPERM` на порту 9229 или на loopback, разреши локальные порты или запусти серверы во внешнем терминале.
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+## Устройство проекта
 
-## Useful Commands
+- `app/page.tsx`, `app/globals.css` и `public/` содержат меню, корзину, форму и оформление.
+- `app/api/orders/route.ts` принимает `POST /api/orders`, проверяет заказ и вызывает Google Apps Script. Скрипт пишет во вкладку "Заказы" в [Google Sheets](https://docs.google.com/spreadsheets/d/1T5HLdoSol5iFLEJcw2qx_5R6CzV8y2qwVyqz8k4oa08/edit?gid=1488496470#gid=1488496470). Для локальной проверки хватает заглушки.
+- `worker/index.ts`, `vite.config.ts` и `.openai/hosting.json` задают Worker и сборку для Sites. Локальная база и миграции для сайта не нужны.
+- `GOOGLE_ORDERS_WEBHOOK_URL` и `GOOGLE_ORDERS_WEBHOOK_SECRET` задаются на сервере отдельно для каждого окружения. В репозитории есть только локальный пример.
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+После ревью изменения попадают в `main`. Публикацию на текущий сайт сопровождающий выполняет отдельно через Sites по согласованному SHA.
